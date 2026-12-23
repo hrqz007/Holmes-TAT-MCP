@@ -1,0 +1,27 @@
+# 本仓库只接受模板。真实参数和所有部署产物必须放在仓库外。
+dist/
+node_modules/
+.env
+.env.*
+*.private
+*.private.*
+.private*/
+secrets/
+*.pem
+*.p12
+*.key
+*.crt
+*.sqlite*
+*.db
+*.log
+__pycache__/
+*.py[cod]
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.bak
+*.swp
+.venv/
+.DS_Store
+.vscode/

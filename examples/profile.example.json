@@ -1,0 +1,18 @@
+{
+  "project_id": "<NEW_OR_EXISTING_SITES_PROJECT_ID>",
+  "owner_email": "<VERIFIED_OWNER_EMAIL>",
+  "instances": {
+    "shanghai": "<SHANGHAI_INSTANCE_ID>",
+    "siliconvalley": "<SILICON_VALLEY_INSTANCE_ID>"
+  },
+  "root": "/home/ubuntu/research-lab",
+  "roles": {
+    "reviewer": "reviewer",
+    "operator": "operator"
+  },
+  "operator_title": "桌面助手",
+  "handoff": {
+    "script": "<REVIEWED_SCRIPT_SHA256>",
+    "guide": "<REVIEWED_GUIDE_SHA256>"
+  }
+}
