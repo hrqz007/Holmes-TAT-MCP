@@ -17,6 +17,11 @@ docs/OPERATIONS.md
 docs/RECOVERY.md
 docs/RELEASE.md
 docs/SECURITY.md
+docs/assets/agents.svg
+docs/assets/download.svg
+docs/assets/holmes-tat.svg
+docs/assets/manual.svg
+docs/assets/recover.svg
 drizzle/0000_research_choices.sql
 examples/profile.example.json
 package.json
