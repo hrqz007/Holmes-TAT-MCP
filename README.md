@@ -11,9 +11,9 @@
   <a href="AGENTS.md"><img src="docs/assets/agents.svg" width="146" alt="AI 接手指南"></a>
 </p>
 
-**2.7.3 · 实时实验进度**　[怎么看进度](docs/TELEMETRY.md) · [Python 接入](sdk/holmes_progress.py) · [验收与限制](docs/RELEASE.md)
+**2.8.0 · 默认接入实验遥测**　[怎么看进度](docs/TELEMETRY.md) · [Python 接入](sdk/holmes_progress.py) · [验收与限制](docs/RELEASE.md)
 
-告诉助手“用这次启动的原服务器和执行号查进度”。它会分别报告进程、心跳、最后一次有效进展、分支和实际用量。没有证据的字段显示 `UNKNOWN`。
+新 Python 实验由 AI 编写上报代码。插件默认在启动前检查入口、提供组件，启动后核验实际快照。漏接时会先通知 AI 补齐。告诉助手“用这次启动的原服务器和执行号查进度”。它会分别报告进程、心跳、最后一次有效进展、分支和实际用量。没有证据的字段显示 `UNKNOWN`。
 
 ## 插件不见了，怎么找回？
 
@@ -35,7 +35,7 @@
 请帮我恢复 ChatGPT Sites 版「科研服务器」。
 仓库 https://github.com/hrqz007/Holmes-TAT-MCP
 
-先读 AGENTS.md 和 docs/RECOVERY.md，核对 2.7.3 和实际提交号。
+先读 AGENTS.md 和 docs/RECOVERY.md，核对 2.8.0 和实际提交号。
 先查原插件和原站点，能重新连接或回滚时就复用原项目。
 若需重建，先校验源码并离线自测，再按授权私有部署。
 只在仓库外填写私有参数，腾讯云密钥由我在站点私有设置中配置。
@@ -95,7 +95,7 @@ bash scripts/verify.sh
 
 下载 ZIP 后，在解压目录运行最后两行即可。离线测试使用模拟身份、临时目录、内存数据库和本机回环网络。上线后还要分别验证两台主机。
 
-**[2.7.3 验收记录](docs/RELEASE.md)**　66 项 Node 测试 · 13 项遥测测试 · 5 组恢复自测
+**[2.8.0 验收记录](docs/RELEASE.md)**　70 项 Node 测试 · 7 项启动检查 · 13 项遥测测试 · 5 组恢复自测
 
 <details>
 <summary><strong>源码导读</strong>　从一条命令如何抵达服务器读起</summary>
@@ -107,6 +107,7 @@ bash scripts/verify.sh
 | 多轮选择、定位失败和错误分类 | [worker/choice.js](worker/choice.js) · [D1 迁移](drizzle/0000_research_choices.sql) |
 | 怎样调用和核验已有的交接程序 | [worker/research_bridge.py](worker/research_bridge.py) |
 | 上传、下载、接收界面和临时传输进程 | [transfer.js](worker/transfer.js) · [relay.js](worker/relay.js) · [receiver.js](worker/receiver.js) · [transfer.py](worker/transfer.py) |
+| 怎样检查启动和提供组件 | [启动适配器](worker/telemetry_launch.py) · [Python 组件](sdk/holmes_progress.py) |
 | 怎样核对进度与脱敏 | [查询接口](worker/telemetry.js) · [只读采样](worker/telemetry_reader.py) · [遥测规范](docs/TELEMETRY.md) |
 | 怎样构建 Worker | [scripts/source.mjs](scripts/source.mjs) · [scripts/build.sh](scripts/build.sh) |
 | 怎样导出和恢复私有参数 | [参数模板](examples/profile.example.json) · [导出](scripts/export_profile.py) · [生成](scripts/prepare_private.py) |

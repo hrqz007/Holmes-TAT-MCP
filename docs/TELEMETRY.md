@@ -1,6 +1,6 @@
 # 运行中怎样知道实验做到哪一步
 
-适用版本为 MCP 2.7.3。查询仍然只需要启动时保存的服务器和 TAT 编号。下面的编号均为示例。不要替换成 HRM 的 task_id。
+适用版本为 MCP 2.8.0。查询仍然只需要启动时保存的服务器和 TAT 编号。下面的编号均为示例。不要替换成 HRM 的 task_id。
 
 ```json
 {"server":"shanghai","invocation_id":"inv-example"}
@@ -35,11 +35,37 @@
 
 `UNKNOWN` 表示无可用证据。没有样本时不要把字段解释为 0、空日志或失败。`MISSING / INVALID / UNSUPPORTED / STALE / PARTIAL` 分别表示文件缺失、损坏、格式或布局不支持、文件早于启动、只取得部分来源。无论运行中如何，终态沿用原回执的 `query_succeeded`、`verified`、`program_state`、`program_exit_code` 和 `tat_exit_code`。`PROGRAM_FAILED` 是已取得程序失败的回执。遥测不覆盖终态，也不追加交接。
 
+## 默认接入与启动核验
+
+新智能体实验由编写代码的 AI 负责接入，用户无需专门提醒。运行入口仍为 `research_run`，默认 `telemetry_mode=auto`。只在用户已授权范围内启动。沿用原来的服务器、项目、选轮、读回、模型、预算和失败停止规则。
+
+1. **写程序时**，用下面的模板在主进程初始化。先记录 START，再进行环境初始化或模型请求。为每个分支记录有效动作、请求开始和返回、异常及已知用量。应用按需发心跳。不要把心跳当作有效推进，不要代填缺失指标。
+2. **启动前**，原 TAT 适配器以 ubuntu 静态检查可识别的 Python 入口。只解析本项目内安全的 Python 源文件（上限 512 KiB）、可定位的模块文件或内联语句。检查导入、Progress 实例和 update 调用。不导入或试跑实验代码，注释、字符串和其他对象的 update 不能代替启动检查。间接调用、动态导入和条件分支不能完全靠静态分析确认。
+3. **发现遗漏时**，若同时收到 `telemetry_check=SETUP_REQUIRED`、`command_started=false`、`next_action=ADD_TELEMETRY`，说明这次 TAT 预检已经结束，本次没有登记启动事件或执行实验程序。检查 preflight 字段。NO_WRITER 表示没找到写入点，ISOLATED_IMPORT 表示隔离解释器需要明确导入路径，UNINSPECTABLE 表示无法安全识别入口。由 AI 在已有授权范围补齐并复核交接。只有确认未执行、授权和版本仍有效，才可提交修正后的程序。拒绝查询、超时、未知结果或真正的程序失败均不可借此重发。
+4. **启动后**，对 Python、常见包装器和显式模式，插件会有限等候，按原执行号自动采样一次。快速结束时核验实际产生的文件。只在核准坐标内检查。运行中没有样本时仍可能处于排队或初始化阶段。只用原号稍后复查。插件不在后台长期轮询，不自动修改、重启或终止已运行的实验。
+5. **兼容模式**，旧程序必须原样运行时可显式用 `legacy`。续做已带执行记录的历史程序时，可识别未接组件的普通入口。已有等效上报或经独立模块接入时，核实后可用 `custom`。两者都不自动挂载 SDK。非 Python 命令保留原权限，原生二进制不做 Python 语法判断。不得为跳过新程序接入而改用旧模式、改走普通命令或切换服务器。
+
+| telemetry_check | 含义与下一步 |
+|---|---|
+| STARTING / UNKNOWN | 首份报告未确认。运行中保留原号复查 |
+| SNAPSHOT | 一份本次启动的 v1 快照已通过核验。只凭这一份不能宣称持续更新 |
+| UPDATED | 当前 SDK 的 write_seq 至少为 2。只说明报告写过多次，实际推进另看动作、分数与 last_progress_at |
+| MISSING / INVALID / STALE | 报告缺失、无效或过期。报告限制并保留现场。禁止用重跑修复 |
+| LEGACY_UNVERIFIED / REPLAY | 旧格式没有完整 v1 证据，或这次仅返回已有事件。不能当作新实验已接入 |
+| BINDING_FAILED | 归属冲突，停止。即使终态已有退出码也不能归入错误轮次 |
+
+`telemetry_check` 说明上报状态，不证明科研结论正确。程序真正的结果以 `query_result` 的终态回执为准。提交时已返回终态也要保存原编号，不能再调用一次启动。SDK 与运行代码只共用本轮进程环境，正常结束后清理临时组件。它不会修改全局 Python、模型配置、交接脚本或项目源文件。
+
 ## 新 Python 实验的最小接法
 
-把 [holmes_progress.py](../sdk/holmes_progress.py) 放在实验脚本可导入的位置。仅在已获准的新轮次中使用 `research_run` 启动。SDK 使用标准库，无需安装服务。一个启动只由前台主进程创建一个实例，分支把累计值交给它。线程共享该实例。下面只模拟一次环境动作，不联网。
+默认模式识别后自动挂载 [holmes_progress.py](../sdk/holmes_progress.py)，无需手工上传或安装。仅在已获准的新轮次中使用 `research_run` 启动。SDK 使用标准库，无需安装服务。一个启动只由前台主进程创建一个实例，分支把累计值交给它。线程共享该实例。下面只模拟一次环境动作，不联网。
 
 ```python
+import os
+import sys
+
+# 由插件在这一次运行时提供，在 -I 隔离模式下也能使用。
+sys.path.insert(0, os.environ["HOLMES_PROGRESS_SDK"])
 from holmes_progress import Progress, utc_now
 
 p = Progress()

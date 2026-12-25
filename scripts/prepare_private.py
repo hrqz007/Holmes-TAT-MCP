@@ -15,7 +15,7 @@ FILES = (
     "package.json", ".openai/hosting.json", "drizzle/0000_research_choices.sql",
     "scripts/build.sh", "scripts/source.mjs", "scripts/validate-artifact.mjs",
     "worker/index.js", "worker/choice.js", "worker/research.js", "worker/research_bridge.py",
-    "worker/telemetry.js", "worker/telemetry_reader.py",
+    "worker/telemetry.js", "worker/telemetry_reader.py", "worker/telemetry_launch.py", "sdk/holmes_progress.py",
     "worker/receiver.js", "worker/transfer.js", "worker/transfer.py", "worker/relay.js",
 )
 PROJECT = "appgprj_" + "0" * 32

@@ -1,3 +1,66 @@
+// 首次启动和后续查询共用同一条受控采样通道。缺失不等于零，看到一个快照不等于持续推进。
+const launchRule='新智能体实验默认接入遥测，无需用户提醒。Python 入口用 import os, sys 和 sys.path.insert(0, os.environ["HOLMES_PROGRESS_SDK"]) 再 from holmes_progress import Progress，主进程 p=Progress() 后立即 p.update("START",program_state="RUNNING")，主动记录请求、用量、分支、异常及心跳，仅在实际推进时 advance=True。组件随本次启动提供。SETUP_REQUIRED 表示未启动，AI 先补代码并核对授权和交接，不自动重发。旧程序原样运行可用 legacy，自有等效上报用 custom。启动后主动核对 telemetry_check，STARTING 或单份 SNAPSHOT 只用原机原号适时复查更新，缺失时告知用户，不得重跑。';
+function startupNote(state){
+  if(state==='UPDATED')return '本次启动已写入多次有效快照，心跳刷新不代表任务推进。';
+  if(state==='SNAPSHOT')return '已核验本次快照，持续上报尚未确认。';
+  if(state==='REPLAY')return '已有事件，没有再次启动，沿用原编号。';
+  if(state==='LEGACY_UNVERIFIED')return '旧格式仅按可核实字段解释，未验证本次 v1 上报。';
+  if(state==='STALE')return '快照或心跳已过期。不可据此判定程序死亡或重启。';
+  if(state==='MISSING'||state==='INVALID')return '遥测缺失或无效，报告此限制，不自动重跑或修改在跑程序。';
+  if(state==='BINDING_FAILED')return '遥测归属无法核验，停止。';
+  return '遥测尚未确认，运行期间只查原服务器和原执行号。';
+}
+function withTelemetryCheck(job){
+  if(!job.telemetry||job.stop)return job;
+  const t=job.telemetry;
+  let state='UNKNOWN';
+  if(t.bound){
+    if(['STALE','INVALID','UNSUPPORTED'].includes(t.snapshot))state=t.snapshot==='STALE'?'STALE':'INVALID';
+    else if(t.source_checks?.progress==='INVALID')state='INVALID';
+    else if(t.snapshot==='MISSING')state=t.elapsed_s<30?'STARTING':'MISSING';
+    else if(!Array.isArray(t.source)||!t.source.includes('PROGRESS_V1'))state='LEGACY_UNVERIFIED';
+    else if(t.heartbeat==='STALE')state='STALE';
+    else if(t.heartbeat==='FRESH'&&t.updated_at!=='UNKNOWN')
+      state=validCount(t.write_seq)&&t.write_seq>=2?'UPDATED':'SNAPSHOT';
+  }
+  return {...job,telemetry_check:state,telemetry_note:startupNote(state)};
+}
+
+async function inspectStartup(req,pending,envelope,env,target,uid){
+  const initial={...pending,telemetry_check:'STARTING',telemetry_note:startupNote('STARTING')};
+  // 原生非 Python 管理工具保留异步行为。包装脚本可显式声明已集成自有上报。
+  const python=/\/(?:python|pypy)(?:\d+(?:\.\d+)*)?$|\.py$/.test(req.argv[0]);
+  const wrapper=/\/(?:ba|da|z|k)?sh$|\/(?:env|uv|node|Rscript|julia|torchrun|accelerate)$|\.(?:sh|js)$/.test(req.argv[0]);
+  if(!python&&!wrapper&&req.telemetry_mode==='auto')
+    return {...initial,preflight:'NATIVE',telemetry_note:'非 Python 入口，按原号核查实际报告。新包装程序须接入等效遥测并标明 custom。'};
+  // 运行前检查和提交在同一 TAT 内完成。这里只做有限读回，TAT 只提交一次原实验。
+  for(const ms of [850,1100,1550]){
+    await delay(ms);
+    let r;
+    try{r=await live('query_result',{invocation_id:pending.invocation_id},env,target,envelope)}
+    catch(e){
+      const code=researchException(e).error_code;
+      return {...initial,error_code:code==='TAT_TRANSPORT_ERROR'?'TAT_QUERY_UNCONFIRMED':code};
+    }
+    if(r.error_code||(!r.running&&r.status!=='NOT_FOUND'))return r;
+    if(r.status==='RUNNING'&&r[progressOrigin]&&r.dropped_bytes!==null){
+      const observed=withTelemetryCheck(await liveProgress(r,{},env,target,uid));
+      if(observed.stop||observed.telemetry?.bound)return observed;
+      // 探针与程序启动或退出撞在一起时只补查一次原任务，永不再派实验或第二个探针。
+      if(observed.telemetry?.reason!=='NO_ACTIVE_SAMPLE')return observed;
+      await delay(400);
+      try{
+        const next=await live('query_result',{invocation_id:pending.invocation_id},env,target,envelope);
+        return next.running||next.status==='NOT_FOUND'?initial:next;
+      }catch(e){
+        const code=researchException(e).error_code;
+        return {...initial,error_code:code==='TAT_TRANSPORT_ERROR'?'TAT_QUERY_UNCONFIRMED':code};
+      }
+    }
+  }
+  return initial;
+}
+
 // query_result 的内部只读扩展。没有新的 MCP 工具、路径参数、定时任务或数据库表。
 const progressRule='受管实验运行中只用原 server 和 invocation_id 调 query_result。默认加一次短时只读 TAT 采样，include_progress=false 可跳过。分开报告 TAT、进程、心跳和实际推进。UNKNOWN 不算零，过期不等于失败。after_seq 只续同执行号的 next_seq。stop=true 立即停，禁止用命令或文件补查、重跑、切机或换模型。';
 const progressOrigin=Symbol('verified progress request');
@@ -65,7 +128,7 @@ function cleanProgress(data,meta,cursor){
     ...cleanMetrics(d),process_present:typeof d.process_present==='boolean'?d.process_present:noMetric,
     heartbeat_at:utcMetric(d.heartbeat_at),heartbeat:enumMetric(d.heartbeat,['FRESH','STALE']),
     last_progress_at:utcMetric(d.last_progress_at),progress_age_s:metricNumber(d.progress_age_s),
-    updated_at:utcMetric(d.updated_at),branches,branches_truncated:typeof d.branches_truncated==='boolean'?d.branches_truncated:noMetric,
+    updated_at:utcMetric(d.updated_at),write_seq:validCount(d.write_seq)?d.write_seq:noMetric,branches,branches_truncated:typeof d.branches_truncated==='boolean'?d.branches_truncated:noMetric,
     task_results:tasks?.length?tasks.map(b=>({branch:b.branch,...cleanMetrics(b)})):noMetric,
     task_results_truncated:typeof d.task_results_truncated==='boolean'?d.task_results_truncated:noMetric,
     host,trajectory:trace===noMetric||!['SERVER','RUN'].includes(d.layout)?noMetric:dir+trace,

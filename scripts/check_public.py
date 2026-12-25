@@ -41,6 +41,7 @@ test/access.py
 test/files.test.mjs
 test/isolated_agent.py
 test/large_transfer.py
+test/launch.py
 test/paths.py
 test/plugin.test.mjs
 test/progress.py
@@ -54,6 +55,7 @@ worker/relay.js
 worker/research.js
 worker/research_bridge.py
 worker/telemetry.js
+worker/telemetry_launch.py
 worker/telemetry_reader.py
 worker/transfer.js
 worker/transfer.py""".splitlines()

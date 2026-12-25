@@ -270,6 +270,8 @@ def progress(row, q, start, now):
             result.update(branches=branches, branches_truncated=len(sub)>8)
     if row.get('schema_version') == 1:
         result['process_present'] = pid_alive(row)
+        if count(row.get('write_seq')) and row['write_seq'] > 0:
+            result['write_seq'] = row['write_seq']
     return result
 
 

@@ -93,7 +93,7 @@ test('两个握手给出相同指令，8 个工具都有目标约束，写入保
   const rpc=async method=>(await (await send(method,{})).json()).result;
   const init=await rpc('initialize'),discover=await rpc('server/discover');
   assert.equal(init.instructions,discover.instructions);
-  assert.equal(init.serverInfo.version,'2.7.3');
+  assert.equal(init.serverInfo.version,'2.8.0');
   for(const piece of ['research_context','research_update','research_run','纯查询不写','分派','不授予','禁止默认最新'])
     assert(init.instructions.includes(piece));
   const tools=(await rpc('tools/list')).tools;
@@ -624,4 +624,70 @@ test('待选及状态库异常不能借原执行号打开进度，状态不明�
   stopped(await query(job),'SELECTION_REQUIRED');
   stopped(await call('query_result',{server,invocation_id:job.invocation_id},{...env,DB:null}),'CHOICE_STATE_UNAVAILABLE');
   assert.equal(m.jobs.size,n);
+});
+
+// 2.8 启动检查。模拟队列、未启动、短任务和运行中样本，所有查询均绑定原号。
+test('新 Python 入口无遥测时回报未执行，原生与兼容调用一致，禁止误判失败重跑',async t=>{
+  const mock=mockTat(t,()=>({rc:2,error_code:'TELEMETRY_SETUP_REQUIRED',command_started:false,preflight:'NO_WRITER'}));
+  const {server:ignored,...args}={...plan,program:'/usr/bin/python3',args:['src/experiment.py']};
+  for(const job of [await start(args),await legacyCall({tool:'research_run',...args})]){
+    assert(!job.bad);assert.equal(job.telemetry_check,'SETUP_REQUIRED');
+    assert.equal(job.preflight,'NO_WRITER');assert.equal(job.command_started,false);
+    assert.equal(job.next_action,'ADD_TELEMETRY');assert.equal(job.retryable,false);
+    assert(!job.program_state&&!job.written_revision);
+    assert.equal((await query(job)).telemetry_check,'SETUP_REQUIRED');
+  }
+  assert.equal(mock.jobs.size,2);
+  const bad=await start({...args,telemetry_mode:'skip'});
+  assert(bad.stop);assert.equal(mock.jobs.size,2);
+  mock.modify(task=>{task.TaskResult.ExitCode=1});
+  const r=await query({server,invocation_id:'inv-example1'});
+  assert(r.stop&&!r.telemetry_check);
+});
+
+test('运行中自动采样，写入计数与实验推进互相独立，拒绝把旧快照当作新接入',async t=>{
+  const mock=mockTat(t,input=>done(input));
+  let seq=2;
+  mock.modify(task=>{
+    const body=decode(task.CommandDocument.Content);
+    if(body.includes('# rs-handoff-v2 ')){
+      task.TaskStatus='RUNNING';task.TaskResult={Dropped:0,Output:''};
+    }else{
+      const q=JSON.parse(decode(body.split('\n').at(-3)));
+      const now='2026-12-25T01:01:01.000Z';
+      task.TaskResult.Output=b64(JSON.stringify({_rs_probe:q.challenge,...q,bound:true,snapshot:'OK',
+        sources:['PROGRESS_V1'],checks:{progress:'OK'},heartbeat:seq===3?'STALE':'FRESH',
+        heartbeat_at:now,updated_at:now,write_seq:seq,process_present:true}));
+    }
+  });
+  const job=await start({program:'/usr/bin/python3',args:['src/ok.py']});
+  assert.equal(job.status,'RUNNING');assert.equal(job.telemetry_check,'UPDATED');
+  assert.equal(job.telemetry.last_progress_at,'UNKNOWN');assert.equal(job.telemetry.actions,'UNKNOWN');
+  assert.equal(mock.jobs.size,2);assert.equal(job.invocation_id,'inv-example1');
+  seq=1;assert.equal((await query(job)).telemetry_check,'SNAPSHOT');
+  seq=3;assert.equal((await query(job)).telemetry_check,'STALE');
+  assert.equal([...mock.jobs.values()].filter(v=>v.input?.op==='run').length,1);
+});
+
+test('兼容模式与自有模式只传适配器，程序失败仍按原回执处理',async t=>{
+  const mock=mockTat(t,input=>({...done(input,input.telemetry_mode==='legacy'?7:0),
+    preflight:input.telemetry_mode.toUpperCase(),final_telemetry:input.telemetry_mode==='custom'?'SNAPSHOT':'MISSING'}));
+  const native=await start({program:'/usr/bin/python3',telemetry_mode:'custom'});
+  assert.equal(native.telemetry_check,'SNAPSHOT');assert.equal(native.program_exit_code,0);
+  const failure=await start({program:'/usr/bin/python3',telemetry_mode:'legacy'});
+  assert.equal(failure.program_exit_code,7);assert.equal(failure.error_code,'PROGRAM_FAILED');
+  assert.equal(failure.telemetry_check,'MISSING');assert(failure.stop);
+  for (const job of mock.jobs.values())assert(!Object.hasOwn(job.input.data,'telemetry_mode'));
+});
+
+test('自动核验遇到查询断线不重复投递，返回原编号',async t=>{
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(u,{headers})=>{
+    calls.push(headers['X-TC-Action']);
+    if(calls.length===1)return Response.json({Response:{InvocationId:'inv-unique'}});
+    throw Error('offline');
+  });
+  const job=await start({program:'/usr/bin/python3',args:['src/a.py']});
+  assert(job.stop);assert.equal(job.invocation_id,'inv-unique');assert.equal(job.reason_code,'TAT_QUERY_UNCONFIRMED');
+  assert.deepEqual(calls,['RunCommand','DescribeInvocationTasks']);
 });

@@ -142,7 +142,8 @@ class Progress:
                     check({k:v})
                     state[k] = v
             t = utc_now()
-            state.update(updated_at=t, heartbeat_at=t)
+            # 写入次数仅用于证明快照刷新。心跳也会增加它，不能当作实验行动次数。
+            state.update(updated_at=t, heartbeat_at=t, write_seq=state.get('write_seq',0)+1)
             if advance:
                 state['last_progress_at'] = t
             if kind is not None:

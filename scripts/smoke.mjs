@@ -10,7 +10,7 @@ async function invoke(method,params={},email='owner@example.invalid'){
 }
 assert.equal((await invoke('initialize',{},'other@example.invalid')).status,403);
 const rpc=async(method,params)=>(await (await invoke(method,params)).json()).result;
-assert.equal((await rpc('initialize')).serverInfo.version,'2.7.3');
+assert.equal((await rpc('initialize')).serverInfo.version,'2.8.0');
 const tools=(await rpc('tools/list')).tools;
 assert.deepEqual(tools.map(t=>t.name).sort(),['download_file','execute_command','query_result','research_context','research_run','research_update','server_status','upload_file']);
 const call=(name,args)=>rpc('tools/call',{name,arguments:args});

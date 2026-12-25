@@ -121,6 +121,9 @@ def read_record(op, project, run, revision=None):
     return verify_record(row, project, run, revision)
 
 
+# INSERT_TELEMETRY_LAUNCH
+
+
 def change(req, op, project, run):
     """保持同一事件的原始数据。版本不符时交给共享脚本区分精确重放与真实冲突。
 
@@ -145,11 +148,22 @@ def change(req, op, project, run):
              and execution.get('state') == req.get('verified_state'), 'WRONG_TASK')
     argv = ['--', *req['argv']] if op == 'run' else []
     if op == 'run':
+        # 先核对目标再检查本项目的入口。检查不导入实验代码，不登记启动，不调用模型。
+        # 原有冲突和重复事件必须由共享脚本在锁内判定，不能用接入建议掩盖。
+        check = inspect_entry(req, old)
+        if check in ('NO_WRITER', 'ISOLATED_IMPORT', 'UNINSPECTABLE'):
+            verify_plan_before_setup(project, run, old, data)
+            return dict(error_code='TELEMETRY_SETUP_REQUIRED', command_started=False,
+                        preflight=check, verified=False)
         # 只传递本次公开坐标和不可用于调用接口的摘要。子进程不需要 TAT 凭据。
         context = dict(root=str(ROOT), server=server, project=project, run=run,
                        event_id=data['event_id'], launch_id=hashlib.sha256(req['binding'].encode()).hexdigest())
         os.environ['HOLMES_PROGRESS_CONTEXT'] = encode(context).decode('utf-8')
-    result = call(op, project, run, *argv, data=data)
+        started = time.time()
+        with mounted_sdk(check == 'SDK'):
+            result = call(op, project, run, *argv, data=data)
+    else:
+        result = call(op, project, run, *argv, data=data)
     start = result['start'] if op == 'run' else result
     need(start['event_id'] == data['event_id']
          and start['revision'] == data['expected_revision'] + 1, 'WRONG_EVENT')
@@ -158,6 +172,9 @@ def change(req, op, project, run):
         facts['command_started'] = result['command_started']
         facts['execution'] = result.get('execution')
         facts['receipt_revision'] = (result.get('receipt') or {}).get('revision')
+        facts['preflight'] = check
+        if not start['replayed'] and result.get('command_started'):
+            facts['final_telemetry'] = final_sample(context, started)
     # 在 append/run 已经返回的情况下，即使 show 失败也不能把提交说成“未执行”。
     try:
         current = read_record('show', project, run)
