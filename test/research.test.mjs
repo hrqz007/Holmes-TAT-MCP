@@ -93,7 +93,7 @@ test('两个握手给出相同指令，8 个工具都有目标约束，写入保
   const rpc=async method=>(await (await send(method,{})).json()).result;
   const init=await rpc('initialize'),discover=await rpc('server/discover');
   assert.equal(init.instructions,discover.instructions);
-  assert.equal(init.serverInfo.version,'2.6.1');
+  assert.equal(init.serverInfo.version,'2.7.3');
   for(const piece of ['research_context','research_update','research_run','纯查询不写','分派','不授予','禁止默认最新'])
     assert(init.instructions.includes(piece));
   const tools=(await rpc('tools/list')).tools;
@@ -541,4 +541,87 @@ test('客户端覆盖错误码时，定位拒绝仍保留具体原因，实际�
   const invalid=await usingHost({server,project,run:'bad'});
   assert.equal(invalid.reason_code,'BAD_RUN');assert.equal(invalid.field,'run');assert.equal(invalid.error_kind,'INPUT');
   assert.equal(m.jobs.size,1);
+});
+
+// 原执行和一次性只读采样分开模拟。任何一处身份核对失败都不能回退为普通命令。
+function progressFixture(t){
+  const mock=mockTat(t,input=>input.op==='run'?done(input):catalog(input));
+  let changes={},tamper=()=>{};
+  mock.modify(task=>{
+    const body=decode(task.CommandDocument.Content);
+    if(body.includes('# rs-progress-v1 ')){
+      const q=JSON.parse(decode(body.split('\n').at(-3)));
+      const reader=gunzipSync(Buffer.from(body.match(/b64decode\("([^"]+)"\)/)[1],'base64')).toString();
+      assert.match(reader,/def sample_verified/);
+      assert.doesNotMatch(reader,/def change\(|call\('run'|os\.replace\(/);
+      assert.equal(q.argv_hash,hash(JSON.stringify([plan.program])));
+      const msg={_rs_probe:q.challenge,...q,bound:true,actions:4,program_state:'WAITING_API',pending:1,
+        sources:['PROGRESS_V1'],heartbeat:'FRESH',api_wait_s:43,host:{cpu_percent:3,extra:'DO_NOT_SHOW'},
+        events:[3,4,5].map(seq=>({kind:'STEP',seq,at:'2026-12-25T01:01:01.000Z',text:'DO_NOT_SHOW'})),
+        branches:[{branch:1,program_state:'RUNNING'},{branch:2,program_state:'DO_NOT_SHOW'}],
+        prompt:'DO_NOT_SHOW',trace:'../DO_NOT_SHOW',...changes};
+      task.TaskResult.Output=b64(JSON.stringify(msg));
+      tamper(task);
+    }else if(body.includes('# rs-handoff-v2 ')&&JSON.parse(decode(body.split('\n').at(-3))).op==='run'){
+      task.TaskStatus='RUNNING';
+      task.TaskResult={Output:b64('DO_NOT_SHOW'),Dropped:0};
+    }
+  });
+  return {...mock,change(x){changes=x},tamper(fn){tamper=fn}};
+}
+test('受管运行中原号查询、同机只读、游标、缺失值和敏感字段脱敏，最终仍用旧回执',async t=>{
+  const m=progressFixture(t),job=await start(),id=job.invocation_id;
+  const got=await call('query_result',{server,invocation_id:id,after_seq:3});
+  assert.equal(got.status,'RUNNING');assert.equal(got.invocation_id,id);assert.equal(got.verified,false);
+  assert.equal(got.telemetry.actions,4);assert.equal(got.telemetry.total_tokens,'UNKNOWN');
+  assert.equal(got.telemetry.trajectory,'UNKNOWN');assert.equal(got.telemetry.branches[1].program_state,'UNKNOWN');
+  assert.deepEqual(got.telemetry.events.map(x=>x.seq),[4,5]);assert.equal(got.telemetry.next_seq,5);
+  assert(!JSON.stringify(got).includes('DO_NOT_SHOW'));
+  assert.equal(m.jobs.size,2);
+  const [orig,sample]=[...m.jobs.values()];
+  assert.deepEqual(sample.req.InstanceIds,orig.req.InstanceIds);
+  assert.equal(sample.req.Timeout,12);assert.equal(sample.req.SaveCommand,false);
+  assert.match(sample.body,/runuser -u ubuntu/);
+  assert(!sample.body.includes(orig.input.binding));
+  stopped(await query({server,invocation_id:sample.task.InvocationId}),'INTERNAL_PROBE');
+  m.modify(()=>{});
+  const end=await query(job);
+  assert(end.verified);assert.equal(end.program_exit_code,0);assert(!end.telemetry);
+  assert.equal(m.jobs.size,2);
+});
+test('可关闭采样，拒绝任意路径、错误游标、跨机编号和普通命令探针',async t=>{
+  const m=progressFixture(t),job=await start(),base={server,invocation_id:job.invocation_id};
+  assert(!(await call('query_result',{...base,include_progress:false})).telemetry);
+  for(const patch of [{after_seq:-1},{after_seq:1.1},{include_progress:1},{path:'/tmp'},{project},{run}]){
+    const r=await call('query_result',{...base,...patch});assert(r.stop);assert(!r.telemetry);
+  }
+  stopped(await call('query_result',{...base,server:b}),'WRONG_TASK');
+  const plain=await call('execute_command',{server,command:'echo probe'});
+  const poll=await query(plain);assert.equal(poll.output,'ordinary');assert(!poll.telemetry);
+  assert.equal(m.jobs.size,2);
+});
+test('探针错轮、挑战值错误、交接不匹配、截断和损坏不泄露原文',async t=>{
+  const m=progressFixture(t),job=await start();
+  for(const change of [{run:other},{server:b},{event_id:'other'},{invocation_id:'other'},{launch_id:'x'},{_rs_probe:'x'},{stop:true}]){
+    m.change(change);
+    const got=await query(job);
+    stopped(got,change.stop?'PROGRESS_BINDING_FAILED':'WRONG_TASK');assert(!got.telemetry);
+  }
+  m.change({});
+  for(const change of [{Dropped:1},{Output:b64('DO_NOT_SHOW')}]){
+    m.tamper(task=>Object.assign(task.TaskResult,change));
+    const got=await query(job);
+    assert.equal(got.telemetry.actions,'UNKNOWN');assert.equal(got.status,'RUNNING');
+    assert(!JSON.stringify(got).includes('DO_NOT_SHOW'));
+  }
+  m.tamper(task=>task.CommandDocument.Content=b64('other'));
+  stopped(await query(job),'WRONG_TASK');
+});
+test('待选及状态库异常不能借原执行号打开进度，状态不明不追加任何 TAT 调用',async t=>{
+  const m=progressFixture(t),job=await start();
+  choicePage(await context());
+  const n=m.jobs.size;
+  stopped(await query(job),'SELECTION_REQUIRED');
+  stopped(await call('query_result',{server,invocation_id:job.invocation_id},{...env,DB:null}),'CHOICE_STATE_UNAVAILABLE');
+  assert.equal(m.jobs.size,n);
 });

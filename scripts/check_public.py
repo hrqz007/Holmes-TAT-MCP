@@ -17,6 +17,7 @@ docs/OPERATIONS.md
 docs/RECOVERY.md
 docs/RELEASE.md
 docs/SECURITY.md
+docs/TELEMETRY.md
 docs/assets/agents.svg
 docs/assets/download.svg
 docs/assets/holmes-tat.svg
@@ -35,12 +36,14 @@ scripts/smoke.mjs
 scripts/source.mjs
 scripts/validate-artifact.mjs
 scripts/verify.sh
+sdk/holmes_progress.py
 test/access.py
 test/files.test.mjs
 test/isolated_agent.py
 test/large_transfer.py
 test/paths.py
 test/plugin.test.mjs
+test/progress.py
 test/research.test.mjs
 test/restore.py
 test/safety.py
@@ -50,6 +53,8 @@ worker/receiver.js
 worker/relay.js
 worker/research.js
 worker/research_bridge.py
+worker/telemetry.js
+worker/telemetry_reader.py
 worker/transfer.js
 worker/transfer.py""".splitlines()
 

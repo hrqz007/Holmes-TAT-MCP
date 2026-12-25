@@ -144,6 +144,11 @@ def change(req, op, project, run):
              and execution.get('exit_code') == req.get('verified_exit')
              and execution.get('state') == req.get('verified_state'), 'WRONG_TASK')
     argv = ['--', *req['argv']] if op == 'run' else []
+    if op == 'run':
+        # 只传递本次公开坐标和不可用于调用接口的摘要。子进程不需要 TAT 凭据。
+        context = dict(root=str(ROOT), server=server, project=project, run=run,
+                       event_id=data['event_id'], launch_id=hashlib.sha256(req['binding'].encode()).hexdigest())
+        os.environ['HOLMES_PROGRESS_CONTEXT'] = encode(context).decode('utf-8')
     result = call(op, project, run, *argv, data=data)
     start = result['start'] if op == 'run' else result
     need(start['event_id'] == data['event_id']

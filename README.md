@@ -2,18 +2,22 @@
   <img src="docs/assets/holmes-tat.svg" width="100%" alt="Holmes TAT MCP · 科研服务器，连接上海与硅谷">
 </p>
 
-<p align="center"><strong>在 ChatGPT 里管理两台腾讯云服务器，收发文件，按轮次接手科研实验。</strong></p>
+<p align="center"><strong>在 ChatGPT 里管理两台腾讯云服务器，收发文件，按轮次接手科研实验，查看运行中的真实进展。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/hrqz007/Holmes-TAT-MCP/archive/refs/tags/v2.6.1.zip"><img src="docs/assets/download.svg" width="146" alt="下载 v2.6.1 源码 ZIP"></a>&nbsp;
+  <a href="https://github.com/hrqz007/Holmes-TAT-MCP/archive/refs/heads/main.zip"><img src="docs/assets/download.svg" width="146" alt="下载主分支源码 ZIP"></a>&nbsp;
   <a href="docs/RECOVERY.md"><img src="docs/assets/recover.svg" width="146" alt="部署与恢复"></a>&nbsp;
   <a href="docs/OPERATIONS.md"><img src="docs/assets/manual.svg" width="146" alt="操作手册"></a>&nbsp;
   <a href="AGENTS.md"><img src="docs/assets/agents.svg" width="146" alt="AI 接手指南"></a>
 </p>
 
+**2.7.3 · 实时实验进度**　[怎么看进度](docs/TELEMETRY.md) · [Python 接入](sdk/holmes_progress.py) · [验收与限制](docs/RELEASE.md)
+
+告诉助手“用这次启动的原服务器和执行号查进度”。它会分别报告进程、心跳、最后一次有效进展、分支和实际用量。没有证据的字段显示 `UNKNOWN`。
+
 ## 插件不见了，怎么找回？
 
-先检查原来的 ChatGPT Sites 项目。**如果只是断开连接，重新安装原插件就够了。** 需要重建时，再用这里保存的[第 12 版源码](https://github.com/hrqz007/Holmes-TAT-MCP/releases/tag/v2.6.1)。
+先检查原来的 ChatGPT Sites 项目。**如果只是断开连接，重新安装原插件就够了。** 需要重建时，再用这里保存的[主分支源码](https://github.com/hrqz007/Holmes-TAT-MCP/archive/refs/heads/main.zip)。需要回滚时保留了 [v2.6.1](https://github.com/hrqz007/Holmes-TAT-MCP/releases/tag/v2.6.1)。
 
 | 你遇到的情况 | 下一步 |
 | :--- | :--- |
@@ -31,7 +35,7 @@
 请帮我恢复 ChatGPT Sites 版「科研服务器」。
 仓库 https://github.com/hrqz007/Holmes-TAT-MCP
 
-先读 AGENTS.md 和 docs/RECOVERY.md，核对 v2.6.1 发布版。
+先读 AGENTS.md 和 docs/RECOVERY.md，核对 2.7.3 和实际提交号。
 先查原插件和原站点，能重新连接或回滚时就复用原项目。
 若需重建，先校验源码并离线自测，再按授权私有部署。
 只在仓库外填写私有参数，腾讯云密钥由我在站点私有设置中配置。
@@ -83,7 +87,7 @@ Windows 桌面端 [Holmes Research MCP](https://github.com/hrqz007/Holmes-Resear
 使用 Linux 或 WSL 的普通用户，在 Linux 文件系统中运行。需要 Git、Bash、Node.js 24、Python 3.12、cryptography、OpenSSL 和 GNU coreutils。无需云账号或 npm 依赖。
 
 ~~~bash
-git clone --branch v2.6.1 --depth 1 https://github.com/hrqz007/Holmes-TAT-MCP.git
+git clone --branch main --depth 1 https://github.com/hrqz007/Holmes-TAT-MCP.git
 cd Holmes-TAT-MCP
 sha256sum -c SHA256SUMS
 bash scripts/verify.sh
@@ -91,7 +95,7 @@ bash scripts/verify.sh
 
 下载 ZIP 后，在解压目录运行最后两行即可。离线测试使用模拟身份、临时目录、内存数据库和本机回环网络。上线后还要分别验证两台主机。
 
-**[v2.6.1 验收记录](docs/RELEASE.md)**　62 项 Node 测试通过 · 5 组恢复自测通过 · 1 GiB 断点续传通过
+**[2.7.3 验收记录](docs/RELEASE.md)**　66 项 Node 测试 · 13 项遥测测试 · 5 组恢复自测
 
 <details>
 <summary><strong>源码导读</strong>　从一条命令如何抵达服务器读起</summary>
@@ -103,6 +107,7 @@ bash scripts/verify.sh
 | 多轮选择、定位失败和错误分类 | [worker/choice.js](worker/choice.js) · [D1 迁移](drizzle/0000_research_choices.sql) |
 | 怎样调用和核验已有的交接程序 | [worker/research_bridge.py](worker/research_bridge.py) |
 | 上传、下载、接收界面和临时传输进程 | [transfer.js](worker/transfer.js) · [relay.js](worker/relay.js) · [receiver.js](worker/receiver.js) · [transfer.py](worker/transfer.py) |
+| 怎样核对进度与脱敏 | [查询接口](worker/telemetry.js) · [只读采样](worker/telemetry_reader.py) · [遥测规范](docs/TELEMETRY.md) |
 | 怎样构建 Worker | [scripts/source.mjs](scripts/source.mjs) · [scripts/build.sh](scripts/build.sh) |
 | 怎样导出和恢复私有参数 | [参数模板](examples/profile.example.json) · [导出](scripts/export_profile.py) · [生成](scripts/prepare_private.py) |
 

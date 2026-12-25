@@ -1,5 +1,7 @@
 # 操作手册 · 从聊天到实验交接
 
+运行中可说“只查原执行号，分别告诉我进程是否还在、上次心跳和最后实际推进时间”。[遥测字段、增量日志与 Python 示例](TELEMETRY.md)说明怎样读 `UNKNOWN`。遇到 `stop=true` 立即停，不另开命令或文件通道。
+
 ## 先用人话说明目标
 
 | 可以这样说 | 助手应怎样处理 |
@@ -20,7 +22,7 @@
 |---|---|---|
 | `server_status` | server | 核实 server、region、instance_id、mode、simulated、agent_status |
 | `execute_command` | server、command，可带 timeout_seconds | SUBMITTED 有执行号，再查结果 |
-| `query_result` | server、invocation_id | 必须与原提交配对，检查终态、退出码、截断和回执 |
+| `query_result` | server、invocation_id | 原机原号。运行中默认查询[实时遥测](TELEMETRY.md)，`after_seq` 和 `include_progress` 可选。终态检查退出码、截断和回执 |
 | `upload_file` | server、path，file / text / data_base64 三选一 | VERIFIED，核对大小和整件 SHA-256 |
 | `download_file` | server、action、path 或 transfer_id | 接收端已保存并核对完整大小和 SHA-256 |
 | `research_context` | server、action、project、run 等按操作填写 | 正确定位，核对 stop、verified、记录和原始证据 |

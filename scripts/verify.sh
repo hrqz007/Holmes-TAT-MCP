@@ -12,6 +12,7 @@ python3 -IB scripts/check_public.py
 bash scripts/build.sh
 node scripts/validate-artifact.mjs
 python3 -IB test/restore.py
+python3 -IB test/progress.py
 python3 -B test/safety.py
 python3 -B test/paths.py
 python3 -B test/access.py
