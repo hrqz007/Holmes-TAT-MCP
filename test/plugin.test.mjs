@@ -38,8 +38,8 @@ test('拒绝匿名、缺少身份、其他访客、跨站及旁路调用',async(
 test('MCP 协商、工具清单、执行风险标记',async()=>{
   for(const method of ['server/discover','initialize'])assert.ok((await (await send(request(method))).json()).result.capabilities.tools);
   const list=(await (await send(request('tools/list'))).json()).result.tools;
-  assert.deepEqual(list.map(t=>t.name),['server_status','execute_command','query_result','upload_file','download_file','research_context','research_run','research_update']);
-  assert.deepEqual(list.map(t=>t.annotations.readOnlyHint),[true,false,true,false,false,true,false,false]);
+  assert.deepEqual(list.map(t=>t.name),['server_status','execute_command','query_result','upload_file','download_file','research_context','research_run','research_update','drive_status','drive_upload']);
+  assert.deepEqual(list.map(t=>t.annotations.readOnlyHint),[true,false,true,false,false,true,false,false,true,false]);
   assert.equal(list[1].annotations.destructiveHint,true);
   assert.equal(list[1].annotations.idempotentHint,false);
   for(const tool of list){
@@ -52,7 +52,7 @@ test('MCP 协商、工具清单、执行风险标记',async()=>{
   }
   assert.deepEqual(list.map(t=>t.inputSchema.required),[['server'],['server','command'],['server','invocation_id'],['server'],['server'],
     ['server'],['server','project','run','actor','event_id','expected_revision','summary','next_step','program'],
-    ['server','project','run','actor','event_id','expected_revision','summary','next_step','status']]);
+    ['server','project','run','actor','event_id','expected_revision','summary','next_step','status'],['server'],['server','path']]);
 });
 test('模拟命令、跨请求查询、输出不冒充真实服务器',async()=>{
   const stat=await call('server_status',{server:sh.server});assert.equal(stat.mode,'mock');assert.equal(stat.agent_status,null);assert.ok(stat.check_id);
@@ -456,4 +456,72 @@ test('密钥配置不全时拒绝两台的全部操作，错误也不回显凭�
     assert.match(r.error,i<2?/已拦截/:/解码/);
   }
   assert.equal(calls.length,3);
+});
+
+test('网盘拒绝无权、目录穿越、未知操作和敏感输入，兼容前缀错误不退入 shell',async t=>{
+  const calls=network(t,[]);
+  const server=sh.server;
+  for(const path of ['/etc/passwd','/tmp/../x','/tmp/.env','/home/u/id_rsa','/tmp/credentials.json','/tmp/test;id','/tmp/test\n','/tmp/密钥.txt','/tmp/private/a','/tmp/abc.key','file','/tmp/projects/a/runs/b/c']){
+    const r=await call('drive_upload',{server,path},fake);
+    assert.equal(r.stop,true,path);
+  }
+  for(const command of ['@drive-v1 {}',' @drive-v1 x','@drive-v1 {"tool":"execute_command"}','@drive-v1 {"tool":"drive_status","server":"shanghai"}','@drive-v1 {"tool":"drive_status"}\nid'])
+    assert.equal((await call('execute_command',{command,server},fake)).stop,true);
+  assert.equal((await call('drive_status',{server})).stop,true);
+  assert.equal((await call('drive_status',{server,path:'/tmp/a'},fake)).stop,true);
+  assert.equal((await call('drive_upload',{server,path:'/tmp/a',timeout_seconds:21601},fake)).stop,true);
+  assert.equal(calls.length,0);
+});
+test('网盘只提交一次，签名回执还须绑定路径、大小、回读和暂存清理',async t=>{
+  const name='汇总 (2).txt',path='/tmp/'+name,d='a'.repeat(64);
+  const reply={protocol:'holmes-drive-v1',operation:'drive_upload',server:sh.server,status:'VERIFIED',bytes:33,readback_bytes:33,
+    sha256:d,readback_sha256:d,relay_clean:true,path:'Holmes-Research/Shanghai/'+d.slice(0,16)+'-'+name};
+  let doc,dropped=0,exit=0;
+  const calls=network(t,c=>{
+    if(c.action==='RunCommand'){
+      doc=c.body.Content;
+      const script=Buffer.from(doc,'base64').toString();
+      assert(!script.includes(path));
+      const body=JSON.parse(Buffer.from(script.split('\n')[3],'base64').toString());
+      assert.equal(body.path,path);
+      reply.proof=body.proof;
+      return {InvocationId:jobId};
+    }
+    return invocation({TaskStatus:exit?'FAILED':'SUCCESS',CommandDocument:{Content:doc},TaskResult:{ExitCode:exit,Dropped:dropped,Output:Buffer.from(JSON.stringify(reply)).toString('base64')}});
+  });
+  const s=await call('drive_upload',{server:sh.server,path},fake);
+  assert.equal(s.status,'SUBMITTED');
+  assert.equal(s.verified,false);
+  const r=await query();
+  assert.equal(r.drive.path,reply.path);
+  assert.equal(r.verified,true);
+  assert(!JSON.stringify(r).includes(reply.proof));
+  for(const [k,v] of Object.entries({server:sv.server,proof:'invalid',path:'elsewhere',readback_bytes:21,readback_sha256:'b'.repeat(64),relay_clean:false})){
+    const old=reply[k];reply[k]=v;
+    assert.equal((await query()).stop,true,k);reply[k]=old;
+  }
+  reply.status='READBACK_NOT_FOUND';exit=1;
+  const fail=await query();
+  assert.equal(fail.error_kind,'TRANSPORT');assert.equal(fail.stop,true);assert.equal(fail.retryable,false);
+  assert.equal(fail.drive_error,'READBACK_NOT_FOUND');assert.equal(fail.reason_code,'DRIVE_NOT_VERIFIED');
+  dropped=1;
+  assert.equal((await query()).stop,true);
+  assert.equal(calls.filter(c=>c.action==='RunCommand').length,1);
+});
+test('旧客户端网盘状态通过相同入口，缺失命令头时核实回执签名，不转发多余字段',async t=>{
+  let proof;
+  const q={total:100,free:65,account_used:35,used:15,other:20};
+  network(t,c=>{
+    if(c.action==='RunCommand'){
+      proof=Buffer.from(c.body.Content,'base64').toString().split('\n')[1].split(' ').at(-1);
+      return {InvocationId:jobId};
+    }
+    const msg={protocol:'holmes-drive-v1',operation:'drive_status',status:'READY',server:sh.server,proof,quota_bytes:q,noise:'unexpected'};
+    return invocation({TaskResult:{ExitCode:0,Dropped:0,Output:Buffer.from(JSON.stringify(msg)).toString('base64')}});
+  });
+  const s=await call('execute_command',{server:sh.server,command:'@drive-v1 {"tool":"drive_status"}'},fake);
+  assert.equal(s.operation,'drive_status');
+  const r=await query();assert.deepEqual(r.drive.quota_bytes,q);
+  assert(!JSON.stringify(r).includes('unexpected'));
+  q.free=8;assert.equal((await query()).stop,true);
 });

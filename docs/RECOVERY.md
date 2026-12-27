@@ -1,6 +1,6 @@
 # 从零找回「科研服务器」
 
-本手册按 ChatGPT Sites 版 MCP 2.8.0 编写。旧站把这次发布编号为第 17 版，新站会自行编号。判断恢复成功看代码版本、身份、工具和两台主机的实测结果。
+本手册按 ChatGPT Sites 版 MCP 2.9.1 编写。各站独立编号。判断恢复成功看代码版本、身份、工具和两台主机的实测结果。
 
 **源码只解决程序丢失。** 恢复还需要原所有者登录、腾讯云管理权、两台轻量实例、受信的交接依赖及可用的专用凭据。如果这些资料全丢了，先通过对应服务的官方流程找回权限。切勿根据历史截图猜测当前目标。
 
@@ -44,7 +44,7 @@ PROFILE="$PRIVATE/site.private.json"
 
 ### 路径 A　手里有可信私有源码
 
-导出脚本必须与私有源码版本一致。从第 16 版升级时，先使用 [2.7.3 固定提交](https://github.com/hrqz007/Holmes-TAT-MCP/tree/763f27a79e4b3ec0f0d6b3fc45923506ac88f84c) 的导出脚本，再用本版生成。若从 2.6.1 升级，用 [v2.6.1 模板](https://github.com/hrqz007/Holmes-TAT-MCP/releases/tag/v2.6.1)的脚本完成下面这一次导出，然后回到 2.7.3 目录完成生成和验证。不要跳过任何指纹检查。
+导出脚本必须与私有源码版本一致。从 2.8.0 升级时，用[此前的固定提交](https://github.com/hrqz007/Holmes-TAT-MCP/tree/ba68332f78a6162ef82751ee1064f911d8fbee07)导出配置，再切回本版生成部署文件。从第 16 版升级时，先使用 [2.7.3 固定提交](https://github.com/hrqz007/Holmes-TAT-MCP/tree/763f27a79e4b3ec0f0d6b3fc45923506ac88f84c) 的导出脚本，再用本版生成。若从 2.6.1 升级，用 [v2.6.1 模板](https://github.com/hrqz007/Holmes-TAT-MCP/releases/tag/v2.6.1)的脚本完成下面这一次导出，然后回到 2.7.3 目录完成生成和验证。不要跳过任何指纹检查。
 
 使用原项目的私有源码目录，里面应有 worker、drizzle、scripts、package.json 和隐藏的 .openai/hosting.json。不能把这一目录推到 GitHub。将下一行中的路径换成真实的本地绝对路径。
 
@@ -52,7 +52,7 @@ PROFILE="$PRIVATE/site.private.json"
 python3 -IB scripts/export_profile.py --source /absolute/path/to/old-private-source --out "$PROFILE"
 ~~~
 
-脚本只读指定文件，对比重新生成的 18 个文件（2.7.3 为 16 个，2.6.1 为 14 个），必须逐字节相同才导出。输出仅含站点参数和所有者摘要，不会读取环境变量里的云密钥。旧代码不同会拒绝导出。若项目已重建，务必把 `project_id` 改为新站 ID。若登录邮箱变了，独立核验所有者后用 `owner_email` 替换 `owner_digest`。不要同时填写两者。
+脚本只读指定文件，对比重新生成的 19 个文件（2.8.0 为 18 个，2.7.3 为 16 个，2.6.1 为 14 个），必须逐字节相同才导出。输出仅含站点参数和所有者摘要，不会读取环境变量里的云密钥。旧代码不同会拒绝导出。若项目已重建，务必把 `project_id` 改为新站 ID。若登录邮箱变了，独立核验所有者后用 `owner_email` 替换 `owner_digest`。不要同时填写两者。
 
 ### 路径 B　只有公开仓库
 
@@ -111,14 +111,14 @@ python3 -IB scripts/prepare_private.py --config "$PROFILE" --out "$PRIVATE/sourc
 )
 ~~~
 
-只从公开模板读取 14 份部署文件。检查预览归档根目录中的 `server/index.js`、`.openai/hosting.json` 和 `.openai/drizzle/0000_research_choices.sql`。不能多包一层 dist，也不能漏掉点号目录。`preview.tar.gz` 含私有信息，不能上传到 GitHub 或放到公共下载页。源码、配置和预览均分开放在仓库之外。
+只从公开模板读取 19 份部署文件。检查预览归档根目录中的 `server/index.js`、`.openai/hosting.json` 和 `.openai/drizzle/0000_research_choices.sql`。不能多包一层 dist，也不能漏掉点号目录。`preview.tar.gz` 含私有信息，不能上传到 GitHub 或放到公共下载页。源码、配置和预览均分开放在仓库之外。
 
 ## 5　部署到 ChatGPT Sites，保持仅本人访问
 
 下列是当前管理接口的操作顺序，交给已获授权、具备 Sites 管理能力的助手执行。界面和工具名可能变化，以当时账号支持的私有发布流程为准。GitHub Pages 不能运行此后端。没有受信的身份网关或仅本人访问能力就停止。
 
 1. **确认项目**。用 `get_site` 检查所有者和实际访问范围。如需建站，用 `create_site` 建立私有项目并取得项目 ID，再完成第 3、4 节。关闭自动推送发布，确保操作对象是该站点的私有源码分支。切勿把 GitHub 公共仓库设成部署目标。
-2. **准备私有提交**。用 Sites 为站点提供的授权检出目标分支。只从 `$PRIVATE/source` 按生成器的 `FILES` 清单复制 18 个相对路径到该私有检出目录，含隐藏清单和迁移，不复制 dist、配置 JSON、压缩包、Git 历史或其他项目。核对差异和执行权限，提交并推送到站点自己的私有远端。发现未知改动先停，不强推。已有归档回滚不需要重新推送。
+2. **准备私有提交**。用 Sites 为站点提供的授权检出目标分支。只从 `$PRIVATE/source` 按生成器的 `FILES` 清单复制 19 个相对路径到该私有检出目录，含隐藏清单和迁移，不复制 dist、配置 JSON、压缩包、Git 历史或其他项目。核对差异和执行权限，提交并推送到站点自己的私有远端。发现未知改动先停，不强推。已有归档回滚不需要重新推送。
 3. **从已推送的私有提交构建**。确认工作区干净、提交等于站点分支 HEAD，并检查 manifest 的 project_id、`capabilities: ["mcp"]` 和 `d1: "DB"`。在该提交检出目录运行下面命令。传给 Sites 的是私有提交号和此次产物，不能用 GitHub 公开仓库的提交号。
 
 ~~~bash
@@ -136,11 +136,11 @@ tar -tzf "$PRIVATE/deploy.tar.gz"
 
 ## 6　双机只读验收
 
-先确认站点只有本人可访问、错误身份被拒绝、客户端工具清单与 [八个工具](OPERATIONS.md) 一致。检查登录与权限应使用平台提供的访问检查或隔离测试，不要在公网上伪造身份头。真实验收须有本人对相应主机的操作授权。
+先确认站点只有本人可访问、错误身份被拒绝、客户端工具清单与 [十个工具](OPERATIONS.md) 一致。检查登录与权限应使用平台提供的访问检查或隔离测试，不要在公网上伪造身份头。真实验收须有本人对相应主机的操作授权。
 
 | 检查 | 上海 | 硅谷 | 通过条件 |
 |---|---|---|---|
-| `server_status` | `shanghai` | `siliconvalley` | 返回插件 2.8.0、正确地域和各自实例 ID，核对控制台 |
+| `server_status` | `shanghai` | `siliconvalley` | 返回插件 2.9.1、正确地域和各自实例 ID，核对控制台 |
 | 无凭据模拟（仅新站） | `hostname` | `whoami` | `mode=mock`、`simulated=true`，模拟号仅原机可查。不能据此宣布上线 |
 | 两项 Secrets 生效后 | `ap-shanghai` | `na-siliconvalley` | `mode=live`、`simulated=false`、`agent_status` 在线 |
 | `execute_command` 后 `query_result` | `hostname` | `hostname` | 每台只提交一次，原机原号，输出逐台符合独立主机记录，退出 0，未截断 |
@@ -151,14 +151,26 @@ tar -tzf "$PRIVATE/deploy.tar.gz"
 
 ### 实时遥测的增量验收
 
-2.8.0 仅更新原 MCP 代码，保留原 D1 迁移、凭据、交接脚本和实验进程。部署前保留可用的旧站版本与构建归档。若升级涉及可能影响在跑任务的主机变更，保持原部署。先通过离线测试，再用获准的隔离项目验证 [Python 示例](TELEMETRY.md)。构建必须包含 `sdk/holmes_progress.py` 和 `worker/telemetry_launch.py`。新 Python 任务运行时自动提供组件，不批量改写旧项目。用隔离脚本核对未接入时程序没有执行，再从新的、已授权的正确示例核验真实快照。检查运行中原机原号能取得绑定的快照、第二次游标能续读、退出码仍可查。没有获准的测试项目时只运行离线验收，并注明尚未实测。
+2.9.1 增加网盘适配器和独立的服务器端程序，保留原 D1 迁移、凭据、交接脚本和实验进程。部署前保留可用的旧站版本与构建归档。若升级涉及可能影响在跑任务的主机变更，保持原部署。先通过离线测试，再用获准的隔离项目验证 [Python 示例](TELEMETRY.md)。构建必须包含 `sdk/holmes_progress.py` 和 `worker/telemetry_launch.py`。新 Python 任务运行时自动提供组件，不批量改写旧项目。用隔离脚本核对未接入时程序没有执行，再从新的、已授权的正确示例核验真实快照。检查运行中原机原号能取得绑定的快照、第二次游标能续读、退出码仍可查。没有获准的测试项目时只运行离线验收，并注明尚未实测。
 
 <a id="rollback"></a>
 ## 7　回滚和收尾
 
+- **2.9.1 的快速回退**。先停止新上传，保留所有执行号，按[手册](GOOGLE_DRIVE.md)恢复上一私有版与服务器文件。无需修改原有实验或数据库。
 - **2.8.0 的快速回退**。单次查询可传 `include_progress=false`。若需回退整个插件，在原站私有重新发布升级前已确认的 2.7.3 版本（原站第 16 版），核对访问范围、双机状态、工具清单和已知终态回执。回退后停止传 telemetry_mode，保留原号查询。依赖自动挂载的新脚本在回退后须先按旧版准备 SDK 及导入路径，再启动未来任务。不要重启实验或删除进度文件。
 - **已有站点**。暂停新提交，保留所有原执行号，检查原来记录的可用版本是否仍与交接依赖兼容。用 `deploy_private_site_version` 指向原项目的已保存版本，等待成功后重做第 6 节。不要删除 DB。回滚程序不会自动恢复 Secrets、数据、网络设置或已运行程序。
 - **全新站点**。未通过验收时保持私有并停用连接。没有上个可用版本就从可信标签重新构建。不要清理旧站、重置原机记录或重复执行原任务。
 - **完成后**。在本人受控的加密存储中保存发布标签、提交号、私有参数、访问设置和两份已审核交接文件的备份。云凭据单独保管。确认可恢复后清除本次生成的临时私有副本，避免在共享终端留下内容。今后升级还需刷新公开快照。
 
 相关官方说明见 [Sites 插件的发布与连接](https://help.openai.com/en/articles/20001547-hosting-a-plugin-with-chatgpt-sites)、[Sites 的创建与使用](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites) 和 [腾讯云 TAT 资源权限](https://cloud.tencent.com/document/product/598/70026)。
+
+<a id="drive"></a>
+## 单独恢复网盘能力
+
+公开包仅含应用源码、CLI 和接收程序，不含任何已授权的账号、私钥、主机地址和本机配置。恢复站点不会自动修改服务器。仅有站点时原八个入口仍可独立工作。以下过程假定已有可信的单向受限通道，不能用普通远程 shell 替代。若原通道已丢失，应先按机主私有基线重建，未核验前保持网盘功能停用。
+
+1. 先保存原两端文件、权限和摘要。检查 Python 3.11+、系统用户 ubuntu、专用账号和各自的研究根目录。核对交接脚本和指南与已信任的版本相同。不要自动信任新机器的任何摘要。
+2. 硅谷核对 ubuntu 已配置的 rclone 远端 gdrive 和 drive.file 授权。原接收服务以 ubuntu 运行，使用专用的本地套接字和私有状态目录 /var/lib/holmes-relay。只接受经固定来源和强制命令 holmes-put-v1 送入的标准输入。禁止开放额外端口。安装 server/receive.py 到 /usr/local/lib/holmes-relay/receive.py，root 所有，0755。仅硅谷本机程序可以通过固定参数 --local 选择直传目录。
+3. 上海检查专用 holmes-send 账号和原受限通道。/etc/holmes-relay/known_hosts 应只有一条预先核实的目标 IP 和 Ed25519 主机公钥，sender 为该账号专有的既有身份文件。不要把这些文件放进 Git。远端只允许 holmes-drop 的受限子命令，不开放代理或转发。
+4. 两地把 server/holmes_drive.py 安装到 /usr/local/bin/holmes-drive，root 所有，0750。分别配置 /etc/holmes-relay/drive.json，root 所有，0600，父目录不可被其他用户修改。四个字段为 server（对应本机名）、root（已验证的绝对研究根目录）、script 和 guide（私有配置 handoff 中核准的两个 SHA-256）。CLI 不接受客户端覆盖目标、账号或配置。示例文档中的 research-lab 要换成本机根目录。
+5. 各自运行离线测试，核对身份与受限通道后先查状态。仅在得到上传授权时使用无敏感样本，核对原机原号和完整回执。实际文件与定时任务不会随本仓库恢复。

@@ -21,8 +21,9 @@ export async function source(){
   const runtime=adapter.replace('# INSERT_TELEMETRY_LAUNCH',()=>shared+launch);
   const progress=(await load('telemetry.js')).replace('__PROGRESS_GZIP__',gzipSync(reader,{level:9}).toString('base64'));
   const research=progress+'\n'+(await load('choice.js'))+'\n'+rh.replace('__RESEARCH_GZIP__',gzipSync(runtime,{level:9}).toString('base64'));
+  const drive=await load('drive.js');
   const compressed=gzipSync(py,{level:9}).toString('base64');
   const part=js.replace('__AGENT_GZIP__',compressed);
   if(!main.includes('/* INSERT_TRANSFER */')||!part.includes(compressed))throw Error('文件传输模块未装配');
-  return main.replace('/* INSERT_RESEARCH */',()=>research).replace('/* INSERT_TRANSFER */',()=>part+'\n'+relay+'\nconst RECEIVER='+JSON.stringify(receiver)+';\n');
+  return main.replace('/* INSERT_RESEARCH */',()=>research+'\n'+drive).replace('/* INSERT_TRANSFER */',()=>part+'\n'+relay+'\nconst RECEIVER='+JSON.stringify(receiver)+';\n');
 }

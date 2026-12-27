@@ -10,9 +10,9 @@ async function invoke(method,params={},email='owner@example.invalid'){
 }
 assert.equal((await invoke('initialize',{},'other@example.invalid')).status,403);
 const rpc=async(method,params)=>(await (await invoke(method,params)).json()).result;
-assert.equal((await rpc('initialize')).serverInfo.version,'2.8.0');
+assert.equal((await rpc('initialize')).serverInfo.version,'2.9.1');
 const tools=(await rpc('tools/list')).tools;
-assert.deepEqual(tools.map(t=>t.name).sort(),['download_file','execute_command','query_result','research_context','research_run','research_update','server_status','upload_file']);
+assert.deepEqual(tools.map(t=>t.name).sort(),['download_file','drive_status','drive_upload','execute_command','query_result','research_context','research_run','research_update','server_status','upload_file']);
 const call=(name,args)=>rpc('tools/call',{name,arguments:args});
 const payload=r=>r.structuredContent??JSON.parse(r.content[0].text);
 for(const [n,server] of ['shanghai','siliconvalley'].entries()){
@@ -26,4 +26,4 @@ for(const [n,server] of ['shanghai','siliconvalley'].entries()){
   const other=await call('query_result',{server:n?'shanghai':'siliconvalley',invocation_id:ticket.invocation_id});
   assert.equal(other.isError,true);
 }
-console.log('PASS offline mock / 8 tools / owner / two targets / wrong-target refusal');
+console.log('PASS offline mock / 10 tools / owner / two targets / wrong-target refusal');

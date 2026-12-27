@@ -11,7 +11,9 @@
   <a href="AGENTS.md"><img src="docs/assets/agents.svg" width="146" alt="AI 接手指南"></a>
 </p>
 
-**2.8.0 · 默认接入实验遥测**　[怎么看进度](docs/TELEMETRY.md) · [Python 接入](sdk/holmes_progress.py) · [验收与限制](docs/RELEASE.md)
+**2.9.1 · 按需存入 Google Drive**　[上传与回读](docs/GOOGLE_DRIVE.md) · [传输选择](docs/FILE_TRANSFER.md) ·　[怎么看进度](docs/TELEMETRY.md) · [Python 接入](sdk/holmes_progress.py) · [验收与限制](docs/RELEASE.md)
+
+告诉助手“查上海到网盘的通道和余量，不上传文件”。要归档时，明确给出服务器和已脱敏的文件。助手用原机原号确认云端回读。没有定时备份。部署前请看[服务器端前置条件](docs/RECOVERY.md#drive)。
 
 新 Python 实验由 AI 编写上报代码。插件默认在启动前检查入口、提供组件，启动后核验实际快照。漏接时会先通知 AI 补齐。告诉助手“用这次启动的原服务器和执行号查进度”。它会分别报告进程、心跳、最后一次有效进展、分支和实际用量。没有证据的字段显示 `UNKNOWN`。
 
@@ -35,7 +37,7 @@
 请帮我恢复 ChatGPT Sites 版「科研服务器」。
 仓库 https://github.com/hrqz007/Holmes-TAT-MCP
 
-先读 AGENTS.md 和 docs/RECOVERY.md，核对 2.8.0 和实际提交号。
+先读 AGENTS.md 和 docs/RECOVERY.md，核对 2.9.1 和实际提交号。
 先查原插件和原站点，能重新连接或回滚时就复用原项目。
 若需重建，先校验源码并离线自测，再按授权私有部署。
 只在仓库外填写私有参数，腾讯云密钥由我在站点私有设置中配置。
@@ -62,7 +64,7 @@
 | **“分析完把进度交给下一个 AI。”** | 重读最新记录，补上证据、结论、风险和下一步，再回读确认保存的版本。 |
 
 <details>
-<summary><strong>查看全部 8 个 MCP 工具</strong>　命令管理 · 文件传输 · 科研交接</summary>
+<summary><strong>查看全部 10 个 MCP 工具</strong>　命令管理 · 文件传输 · 科研交接</summary>
 
 每次调用都要明确指定 `shanghai` 或 `siliconvalley`。接手实验时再核对项目和完整轮次。
 
@@ -70,6 +72,7 @@
 | :--- | :--- | :--- |
 | 服务器管理 | `server_status`<br>`execute_command`<br>`query_result` | 普通命令以 `root` 执行。只提交一次，结果未知时保留原执行号。 |
 | 双向传输 | `upload_file`<br>`download_file` | 支持断点续传和 SHA-256 校验，默认无需开放新的入站端口。 |
+| Google Drive | `drive_status`<br>`drive_upload` | 上海经硅谷，硅谷直传。仅按需上传一个文件，回读核对字节和 SHA-256。需单独部署服务器程序。 |
 | 实验交接 | `research_context`<br>`research_run`<br>`research_update` | 受管实验以 `ubuntu` 运行。定位失败就停止，纯查询不写入交接。 |
 
 [打开操作手册，查看参数、完整示例与错误处理 →](docs/OPERATIONS.md)
@@ -95,7 +98,7 @@ bash scripts/verify.sh
 
 下载 ZIP 后，在解压目录运行最后两行即可。离线测试使用模拟身份、临时目录、内存数据库和本机回环网络。上线后还要分别验证两台主机。
 
-**[2.8.0 验收记录](docs/RELEASE.md)**　70 项 Node 测试 · 7 项启动检查 · 13 项遥测测试 · 5 组恢复自测
+**[2.9.1 验收记录](docs/RELEASE.md)**　73 项 Node 测试 · 8 项网盘客户端测试 · 7 项启动检查 · 13 项遥测测试 · 5 组恢复自测
 
 <details>
 <summary><strong>源码导读</strong>　从一条命令如何抵达服务器读起</summary>

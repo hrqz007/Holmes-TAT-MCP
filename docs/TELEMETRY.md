@@ -1,6 +1,6 @@
 # 运行中怎样知道实验做到哪一步
 
-适用版本为 MCP 2.8.0。查询仍然只需要启动时保存的服务器和 TAT 编号。下面的编号均为示例。不要替换成 HRM 的 task_id。
+适用版本为 MCP 2.8.0 和 2.9.1。查询仍然只需要启动时保存的服务器和 TAT 编号。下面的编号均为示例。不要替换成 HRM 的 task_id。
 
 ```json
 {"server":"shanghai","invocation_id":"inv-example"}

@@ -13,6 +13,8 @@ FILES = """.gitattributes
 AGENTS.md
 LICENSE
 README.md
+docs/GOOGLE_DRIVE.md
+docs/FILE_TRANSFER.md
 docs/OPERATIONS.md
 docs/RECOVERY.md
 docs/RELEASE.md
@@ -37,6 +39,9 @@ scripts/source.mjs
 scripts/validate-artifact.mjs
 scripts/verify.sh
 sdk/holmes_progress.py
+server/holmes_drive.py
+server/receive.py
+test/drive.py
 test/access.py
 test/files.test.mjs
 test/isolated_agent.py
@@ -49,6 +54,7 @@ test/research.test.mjs
 test/restore.py
 test/safety.py
 worker/choice.js
+worker/drive.js
 worker/index.js
 worker/receiver.js
 worker/relay.js

@@ -89,15 +89,15 @@ function done(input,exit=0){
     command_started:true,execution,handoff:{ok:true,server:input.server,project,run:input.run,goal:plan.goal,
       revision:2,latest:2,read_ref:entry.read_ref,execution:{...execution,start_event:input.data.event_id}}};
 }
-test('两个握手给出相同指令，8 个工具都有目标约束，写入保留确认和身份验证',async()=>{
+test('两个握手给出相同指令，10 个工具都有目标约束，写入保留确认和身份验证',async()=>{
   const rpc=async method=>(await (await send(method,{})).json()).result;
   const init=await rpc('initialize'),discover=await rpc('server/discover');
   assert.equal(init.instructions,discover.instructions);
-  assert.equal(init.serverInfo.version,'2.8.0');
+  assert.equal(init.serverInfo.version,'2.9.1');
   for(const piece of ['research_context','research_update','research_run','纯查询不写','分派','不授予','禁止默认最新'])
     assert(init.instructions.includes(piece));
   const tools=(await rpc('tools/list')).tools;
-  assert.equal(tools.length,8);
+  assert.equal(tools.length,10);
   for(const tool of tools.slice(5)){
     assert.equal(tool.inputSchema.additionalProperties,false);
     assert.equal((await send('tools/call',{name:tool.name,arguments:plan},env,{})).status,403);

@@ -127,6 +127,12 @@ async function finishChoice(env,uid,p){
 // isError 表示 MCP 调用出错。拿到失败回执时查询已完成，程序仍 FAILED 且 ok=false。
 function stopResearch(p){
   const code=p.error_code??'TAT_TRANSPORT_ERROR';
+  if(code==='DRIVE_NOT_VERIFIED'){
+    const local=/^(CONTEXT_|HANDOFF_|WRONG_|UNSAFE_PATH|BAD_PATH|NOT_SINGLE_FILE)/.test(p.drive_error);
+    const message=local?locateRule:'本次网盘操作未核实。保留原执行号与现场。上传可能已写入，切勿重发。';
+    return {...p,ok:false,reason_code:code,error_kind:local?'LOCATION':'TRANSPORT',decision:'STOP',
+      stop:true,retryable:false,next_action:'REPORT_STOP',error:code+'。'+message,notice:message};
+  }
   const program=code==='PROGRAM_FAILED'&&p.operation==='run'&&p.verified===true&&p.program_state==='FAILED';
   const choice=/^(SELECTION_|CHOICE_BUSY|INVALID_SELECTION)/.test(code);
   const cloud=['SUBMISSION_UNCONFIRMED','TAT_QUERY_UNCONFIRMED','TAT_TRANSPORT_ERROR','TAT_OUTCOME_UNKNOWN',
